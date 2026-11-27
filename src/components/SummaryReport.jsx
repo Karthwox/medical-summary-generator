@@ -3,6 +3,14 @@ import { motion } from 'framer-motion';
 import { Share2, Download, Printer, CheckCircle, AlertTriangle, AlertCircle, Calendar } from 'lucide-react';
 import { Button } from './ui/Button';
 import html2pdf from 'html2pdf.js';
+import DOMPurify from 'dompurify';
+
+// The AI's HTML is untrusted (uploaded documents can try to inject markup),
+// so only basic formatting tags survive, with no attributes at all.
+const cleanHtml = (html) => DOMPurify.sanitize(html, {
+    ALLOWED_TAGS: ['p', 'b', 'strong', 'i', 'em', 'ul', 'ol', 'li', 'br'],
+    ALLOWED_ATTR: []
+});
 
 export function SummaryReport({ data, onReset }) {
     const reportRef = useRef();
@@ -11,7 +19,7 @@ export function SummaryReport({ data, onReset }) {
         const element = reportRef.current;
         const opt = {
             margin: 0.5,
-            filename: `Medical_Summary_${data.patient.name.replace(/\s+/g, '_')}.pdf`,
+            filename: `Medical_Summary_${(data.patient.name || 'Patient').replace(/[^A-Za-z0-9]+/g, '_').slice(0, 60)}.pdf`,
             image: { type: 'jpeg', quality: 0.98 },
             html2canvas: { scale: 2 },
             jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' }
@@ -98,7 +106,7 @@ export function SummaryReport({ data, onReset }) {
 
                             {/* Free Text Content */}
                             {section.content && (
-                                <div className="prose prose-slate max-w-none mb-6 text-slate-700" dangerouslySetInnerHTML={{ __html: section.content }} />
+                                <div className="prose prose-slate max-w-none mb-6 text-slate-700" dangerouslySetInnerHTML={{ __html: cleanHtml(section.content) }} />
                             )}
 
                             {/* Structured Items (Medications, Lab Results, etc.) */}

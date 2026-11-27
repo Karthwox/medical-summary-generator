@@ -2,80 +2,78 @@ import React, { useCallback, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { UploadCloud, FileText, X, AlertCircle, Loader2 } from 'lucide-react';
 import * as pdfjsLib from 'pdfjs-dist';
+// Bundle the PDF worker with the app instead of loading code from a CDN.
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
-// Set worker source for PDF.js
-pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`;
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
-export function FileUpload({ onFilesProcessed }) {
-    const [files, setFiles] = useState([]);
+const MAX_FILES = 5;
+const MAX_FILE_BYTES = 5 * 1024 * 1024;   // 5 MB per file
+const MAX_PAGES = 30;                      // per PDF
+const MAX_TEXT_CHARS = 40000;              // per PDF
+
+// Check the file's real type from its first bytes, not its name or the
+// browser's guess: a PDF always starts with "%PDF-".
+const isRealPdf = async (file) => {
+    const head = new Uint8Array(await file.slice(0, 5).arrayBuffer());
+    return String.fromCharCode(...head) === '%PDF-';
+};
+
+// Controlled by the parent form: `files` is the single source of truth, so a
+// removed file is really removed and never sent to the AI.
+export function FileUpload({ files, onAdd, onRemove }) {
     const [isProcessing, setIsProcessing] = useState(false);
     const [error, setError] = useState(null);
 
     const processFile = async (file) => {
-        if (file.type === 'application/pdf') {
-            // Extract text from PDF
-            try {
-                const arrayBuffer = await file.arrayBuffer();
-                const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-                let fullText = '';
-
-                for (let i = 1; i <= pdf.numPages; i++) {
-                    const page = await pdf.getPage(i);
-                    const textContent = await page.getTextContent();
-                    const pageText = textContent.items.map(item => item.str).join(' ');
-                    fullText += `\n--- Page ${i} ---\n${pageText}`;
-                }
-                return { type: 'text', content: fullText, name: file.name };
-            } catch (e) {
-                console.error("PDF Error", e);
-                throw new Error(`Failed to read PDF: ${file.name}`);
-            }
-        } else if (file.type.startsWith('image/')) {
-            // Convert image to base64
-            return new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = () => resolve({ type: 'image', content: reader.result, name: file.name });
-                reader.onerror = reject;
-                reader.readAsDataURL(file);
-            });
+        if (!(await isRealPdf(file))) {
+            throw new Error(`${file.name} is not a valid PDF.`);
         }
-        return null;
+        try {
+            const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+            const pages = Math.min(pdf.numPages, MAX_PAGES);
+            let fullText = '';
+            for (let i = 1; i <= pages && fullText.length < MAX_TEXT_CHARS; i++) {
+                const page = await pdf.getPage(i);
+                const textContent = await page.getTextContent();
+                fullText += `\n--- Page ${i} ---\n${textContent.items.map(item => item.str).join(' ')}`;
+            }
+            if (pdf.numPages > MAX_PAGES) fullText += `\n[Only the first ${MAX_PAGES} pages were read.]`;
+            return { type: 'text', content: fullText.slice(0, MAX_TEXT_CHARS), name: file.name.slice(0, 120) };
+        } catch {
+            throw new Error(`Could not read ${file.name}.`);
+        }
     };
 
-    const onDrop = useCallback(async (acceptedFiles) => {
-        setIsProcessing(true);
+    const onDrop = useCallback(async (acceptedFiles, rejections) => {
         setError(null);
+        if (rejections.length > 0) {
+            setError(rejections[0].errors[0]?.code === 'file-too-large'
+                ? 'Each file must be 5 MB or smaller.'
+                : 'Only PDF files are supported.');
+        }
+        if (acceptedFiles.length === 0) return;
+        if (files.length + acceptedFiles.length > MAX_FILES) {
+            setError(`You can upload up to ${MAX_FILES} files.`);
+            return;
+        }
 
+        setIsProcessing(true);
         try {
             const processed = await Promise.all(acceptedFiles.map(processFile));
-            // Add valid files to state
-            const validFiles = processed.filter(f => f !== null);
-
-            setFiles(prev => [...prev, ...validFiles]);
-            onFilesProcessed(validFiles); // Pass up to parent form
+            onAdd(processed);
         } catch (err) {
-            setError(err.message || "Failed to process files");
+            setError(err.message || 'Failed to process files.');
         } finally {
             setIsProcessing(false);
         }
-    }, [onFilesProcessed]);
-
-    const removeFile = (index) => {
-        setFiles(prev => {
-            const newFiles = [...prev];
-            newFiles.splice(index, 1);
-            return newFiles;
-        });
-        // Note: We might need a cleanup callback if we want to fully sync remove logic with parent
-    };
+    }, [files.length, onAdd]);
 
     const { getRootProps, getInputProps, isDragActive } = useDropzone({
         onDrop,
-        accept: {
-            'application/pdf': ['.pdf'],
-            'image/*': ['.png', '.jpg', '.jpeg', '.webp']
-        },
-        maxSize: 5 * 1024 * 1024 // 5MB limit
+        accept: { 'application/pdf': ['.pdf'] },
+        maxSize: MAX_FILE_BYTES,
+        maxFiles: MAX_FILES
     });
 
     return (
@@ -96,7 +94,7 @@ export function FileUpload({ onFilesProcessed }) {
                     <p className="text-sm font-medium">
                         {isDragActive ? "Drop files here..." : "Click or drag to upload medical reports"}
                     </p>
-                    <p className="text-xs text-slate-400">PDF, JPG, PNG (Max 5MB)</p>
+                    <p className="text-xs text-slate-400">PDF only, up to 5 files of 5 MB each. Files are read in your browser.</p>
                 </div>
             </div>
 
@@ -118,7 +116,9 @@ export function FileUpload({ onFilesProcessed }) {
                                 </span>
                             </div>
                             <button
-                                onClick={() => removeFile(idx)}
+                                type="button"
+                                aria-label={`Remove ${file.name}`}
+                                onClick={() => onRemove(idx)}
                                 className="p-1 hover:bg-slate-100 dark:hover:bg-slate-600 rounded text-slate-400 dark:text-slate-300 transition-colors"
                             >
                                 <X className="w-4 h-4" />

@@ -15,7 +15,7 @@ export function InputForm({ onSubmit, isGenerating }) {
         medications: '',
         labResults: '',
         history: '',
-        apiKey: '', // Included here for user to provide own key if needed, or we hardcode
+        apiKey: '', // Typed by the user for this session; never stored or bundled
         attachments: [] // New field for files
     });
 
@@ -24,10 +24,17 @@ export function InputForm({ onSubmit, isGenerating }) {
         setFormData(prev => ({ ...prev, [name]: value }));
     };
 
-    const handleFilesProcessed = (files) => {
+    const handleFilesAdded = (files) => {
         setFormData(prev => ({
             ...prev,
             attachments: [...prev.attachments, ...files]
+        }));
+    };
+
+    const handleFileRemoved = (index) => {
+        setFormData(prev => ({
+            ...prev,
+            attachments: prev.attachments.filter((_, i) => i !== index)
         }));
     };
 
@@ -83,6 +90,7 @@ export function InputForm({ onSubmit, isGenerating }) {
                     <Input
                         label="Patient Name"
                         name="patientName"
+                        maxLength={120}
                         value={formData.patientName}
                         onChange={handleChange}
                         placeholder="e.g. Priya Nair"
@@ -93,6 +101,8 @@ export function InputForm({ onSubmit, isGenerating }) {
                         label="Age"
                         name="age"
                         type="number"
+                        min={0}
+                        max={130}
                         value={formData.age}
                         onChange={handleChange}
                         placeholder="e.g. 34"
@@ -120,7 +130,7 @@ export function InputForm({ onSubmit, isGenerating }) {
                     <UploadCloud className="w-5 h-5 text-medical-500" />
                     <h3>Upload Reports (PDF/Image)</h3>
                 </div>
-                <FileUpload onFilesProcessed={handleFilesProcessed} />
+                <FileUpload files={formData.attachments} onAdd={handleFilesAdded} onRemove={handleFileRemoved} />
             </motion.div>
 
             <motion.div variants={itemVariants} className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
@@ -131,6 +141,7 @@ export function InputForm({ onSubmit, isGenerating }) {
                 <TextArea
                     label="Symptoms & Timeline"
                     name="symptoms"
+                        maxLength={4000}
                     value={formData.symptoms}
                     onChange={handleChange}
                     placeholder="- Tired for about 6 weeks&#10;- Out of breath on stairs"
@@ -147,6 +158,7 @@ export function InputForm({ onSubmit, isGenerating }) {
                 <TextArea
                     label="Medications (Name, Dosage, Duration)"
                     name="medications"
+                        maxLength={4000}
                     value={formData.medications}
                     onChange={handleChange}
                     placeholder="- Ferrous sulfate 325 mg, once a day&#10;- Vitamin C 500 mg, with the iron tablet"
@@ -163,6 +175,7 @@ export function InputForm({ onSubmit, isGenerating }) {
                 <TextArea
                     label="Relevant Lab Results"
                     name="labResults"
+                        maxLength={4000}
                     value={formData.labResults}
                     onChange={handleChange}
                     placeholder="Haemoglobin: 9.8 g/dL&#10;Ferritin: 8 ng/mL&#10;MCV: 72 fL"
@@ -176,12 +189,14 @@ export function InputForm({ onSubmit, isGenerating }) {
                     <h3>Additional Notes / API Key</h3>
                 </div>
                 <Input
-                    label="Groq API Key (Optional if set in .env)"
+                    label='Groq API key (used only for this request, never saved). Type "mock" for a demo.'
                     name="apiKey"
                     value={formData.apiKey}
                     onChange={handleChange}
                     placeholder="gsk_..."
                     type="password"
+                    autoComplete="off"
+                    maxLength={200}
                     className="dark:bg-slate-700 dark:border-slate-600 dark:text-white dark:placeholder-slate-400"
                 />
             </motion.div>
