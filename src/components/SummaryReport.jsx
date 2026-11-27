@@ -12,6 +12,16 @@ const cleanHtml = (html) => DOMPurify.sanitize(html, {
     ALLOWED_ATTR: []
 });
 
+// Abnormal results stand out in amber, critical ones in red, normal ones in
+// green. Anything else (e.g. a medicine's type) gets a neutral badge.
+const statusStyle = (status = '') => {
+    const s = status.toLowerCase();
+    if (/critical|very high|very low|urgent/.test(s)) return 'bg-red-100 text-red-800';
+    if (/high|low|elevated|raised|abnormal|reduced/.test(s)) return 'bg-amber-100 text-amber-800';
+    if (/normal|within|healthy/.test(s)) return 'bg-green-100 text-green-800';
+    return 'bg-slate-100 text-slate-700';
+};
+
 export function SummaryReport({ data, onReset }) {
     const reportRef = useRef();
 
@@ -60,9 +70,9 @@ export function SummaryReport({ data, onReset }) {
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19.428 15.428a2 2 0 00-1.022-.547l-2.384-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
                             </svg>
                         </div>
-                        <h1 className="text-3xl font-bold text-slate-900">Medical Episode Summary</h1>
+                        <h1 className="text-3xl font-bold text-slate-900">{data.title || "Your Medical Summary"}</h1>
                     </div>
-                    <p className="text-xl text-slate-600 font-medium">{data.title}</p>
+                    <p className="text-xl text-slate-600 font-medium">Your records, explained in plain language</p>
                 </header>
 
                 {/* Patient Info Block */}
@@ -88,7 +98,7 @@ export function SummaryReport({ data, onReset }) {
                 {/* One Line Summary */}
                 <section className="mb-10 p-6 border-l-4 border-medical-500 bg-white shadow-sm rounded-r-lg">
                     <h3 className="text-lg font-bold text-medical-700 mb-2 flex items-center gap-2">
-                        <Share2 className="w-5 h-5" /> Executive Summary
+                        <Share2 className="w-5 h-5" /> In short
                     </h3>
                     <p className="text-slate-800 text-lg leading-relaxed italic">
                         "{data.oneLineSummary}"
@@ -106,7 +116,7 @@ export function SummaryReport({ data, onReset }) {
 
                             {/* Free Text Content */}
                             {section.content && (
-                                <div className="prose prose-slate max-w-none mb-6 text-slate-700" dangerouslySetInnerHTML={{ __html: cleanHtml(section.content) }} />
+                                <div className="report-prose max-w-none mb-6 text-slate-700" dangerouslySetInnerHTML={{ __html: cleanHtml(section.content) }} />
                             )}
 
                             {/* Structured Items (Medications, Lab Results, etc.) */}
@@ -117,10 +127,7 @@ export function SummaryReport({ data, onReset }) {
                                             <div className="flex justify-between items-start mb-2">
                                                 <h4 className="font-bold text-slate-900 text-lg">{item.name}</h4>
                                                 {item.status && (
-                                                    <span className={`px-2 py-1 rounded-md text-xs font-bold uppercase tracking-wide ${item.status.includes('High') || item.status.includes('Elevated') ? 'bg-yellow-100 text-yellow-800' :
-                                                            item.status.includes('Critical') ? 'bg-red-100 text-red-800' :
-                                                                'bg-green-100 text-green-800'
-                                                        }`}>
+                                                    <span className={`px-2 py-1 rounded-md text-xs font-bold uppercase tracking-wide ${statusStyle(item.status)}`}>
                                                         {item.status}
                                                     </span>
                                                 )}
@@ -135,8 +142,8 @@ export function SummaryReport({ data, onReset }) {
                                             </div>
                                             {item.rationale && (
                                                 <div className="mt-3 pt-3 border-t border-slate-200">
-                                                    <span className="bg-yellow-200 px-1 rounded text-xs font-bold text-yellow-900 mr-2">ROLE</span>
-                                                    <span className="text-slate-700 italic">{item.rationale}</span>
+                                                    <span className="block text-xs font-bold uppercase tracking-wide text-medical-700 mb-1">What this means</span>
+                                                    <span className="text-slate-700">{item.rationale}</span>
                                                 </div>
                                             )}
                                         </div>
@@ -150,9 +157,9 @@ export function SummaryReport({ data, onReset }) {
                 {/* Red Flags */}
                 <section className="mt-12 bg-red-50 border border-red-100 rounded-xl p-8">
                     <h3 className="text-xl font-bold text-red-700 mb-4 flex items-center gap-2">
-                        <AlertTriangle className="w-6 h-6" /> Red Flags & Monitoring
+                        <AlertTriangle className="w-6 h-6" /> When to get help
                     </h3>
-                    <p className="text-red-900 mb-4 font-medium">Seek urgent medical review if ANY of the following occur:</p>
+                    <p className="text-red-900 mb-4 font-medium">Contact a doctor promptly if any of these happen:</p>
                     <ul className="space-y-2">
                         {data.redFlags.map((flag, idx) => (
                             <li key={idx} className="flex items-start gap-3">
@@ -165,7 +172,7 @@ export function SummaryReport({ data, onReset }) {
 
                 {/* Footer */}
                 <footer className="mt-16 pt-8 border-t border-slate-200 text-center text-slate-400 text-sm">
-                    Generated by Medical Summary Agent • Not a replacement for professional medical advice.
+                    This summary explains your records in plain language. It is not medical advice and does not replace your doctor.
                 </footer>
             </div>
         </motion.div>

@@ -7,3 +7,11 @@
     @apply antialiased text-slate-900 bg-slate-50;
   }
 }
+
+/* Formatting for the model's narrative HTML (only these tags survive sanitizing). */
+@layer components {
+  .report-prose p { @apply mb-3 leading-relaxed; }
+  .report-prose ul { @apply list-disc pl-6 mb-3 space-y-1; }
+  .report-prose ol { @apply list-decimal pl-6 mb-3 space-y-1; }
+  .report-prose strong, .report-prose b { @apply font-semibold text-slate-900; }
+}
