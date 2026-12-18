@@ -1,131 +1,92 @@
-import React, { useCallback, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { UploadCloud, FileText, X, AlertCircle, Loader2 } from 'lucide-react';
-import * as pdfjsLib from 'pdfjs-dist';
-// Bundle the PDF worker with the app instead of loading code from a CDN.
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { readPdf } from '../services/readPdf';
+import { PDF_LIMITS } from '../services/pdfExtraction';
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-
-const MAX_FILES = 5;
-const MAX_FILE_BYTES = 5 * 1024 * 1024;   // 5 MB per file
-const MAX_PAGES = 30;                      // per PDF
-const MAX_TEXT_CHARS = 40000;              // per PDF
-
-// Check the file's real type from its first bytes, not its name or the
-// browser's guess: a PDF always starts with "%PDF-".
-const isRealPdf = async (file) => {
-    const head = new Uint8Array(await file.slice(0, 5).arrayBuffer());
-    return String.fromCharCode(...head) === '%PDF-';
-};
-
-// Controlled by the parent form: `files` is the single source of truth, so a
-// removed file is really removed and never sent to the AI.
-export function FileUpload({ files, onAdd, onRemove }) {
+export function FileUpload({ files, onAdd, onRemove, onProcessingChange }) {
     const [isProcessing, setIsProcessing] = useState(false);
-    const [error, setError] = useState(null);
+    const [error, setError] = useState('');
+    const [progress, setProgress] = useState(null);
+    const [enableOcr, setEnableOcr] = useState(true);
+    const processing = useRef(false);
 
-    const processFile = async (file) => {
-        if (!(await isRealPdf(file))) {
-            throw new Error(`${file.name} is not a valid PDF.`);
+    const onDrop = async (acceptedFiles, rejections) => {
+        if (processing.current) return;
+        const errors = rejections.map(({ file, errors: reasons }) => reasons.some((reason) => reason.code === 'file-too-large')
+            ? `${file.name}: each file must be 5 MB or smaller.`
+            : `${file.name}: only PDF files are supported.`);
+        setError(errors.join(' '));
+        if (acceptedFiles.length === 0) return;
+        if (files.length + acceptedFiles.length > PDF_LIMITS.files) {
+            setError(`You can upload up to ${PDF_LIMITS.files} files. Remove a report before adding more.`);
+            return;
         }
+        processing.current = true;
+        setIsProcessing(true);
+        onProcessingChange(true);
         try {
-            const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
-            const pages = Math.min(pdf.numPages, MAX_PAGES);
-            let fullText = '';
-            for (let i = 1; i <= pages && fullText.length < MAX_TEXT_CHARS; i++) {
-                const page = await pdf.getPage(i);
-                const textContent = await page.getTextContent();
-                fullText += `\n--- Page ${i} ---\n${textContent.items.map(item => item.str).join(' ')}`;
+            // Sequential reading bounds the number of canvases and OCR workers.
+            for (const file of acceptedFiles) {
+                setProgress({ name: file.name, stage: 'text' });
+                try {
+                    const result = await readPdf(file, {
+                        enableOcr,
+                        onProgress: (value) => setProgress({ name: file.name, ...value }),
+                    });
+                    onAdd([{ ...result, id: crypto.randomUUID() }]);
+                } catch (failure) {
+                    errors.push(failure instanceof Error ? failure.message : `Could not read ${file.name}.`);
+                }
             }
-            if (pdf.numPages > MAX_PAGES) fullText += `\n[Only the first ${MAX_PAGES} pages were read.]`;
-            return { type: 'text', content: fullText.slice(0, MAX_TEXT_CHARS), name: file.name.slice(0, 120) };
-        } catch {
-            throw new Error(`Could not read ${file.name}.`);
+            setError(errors.join(' '));
+        } finally {
+            processing.current = false;
+            setIsProcessing(false);
+            setProgress(null);
+            onProcessingChange(false);
         }
     };
 
-    const onDrop = useCallback(async (acceptedFiles, rejections) => {
-        setError(null);
-        if (rejections.length > 0) {
-            setError(rejections[0].errors[0]?.code === 'file-too-large'
-                ? 'Each file must be 5 MB or smaller.'
-                : 'Only PDF files are supported.');
-        }
-        if (acceptedFiles.length === 0) return;
-        if (files.length + acceptedFiles.length > MAX_FILES) {
-            setError(`You can upload up to ${MAX_FILES} files.`);
-            return;
-        }
-
-        setIsProcessing(true);
-        try {
-            const processed = await Promise.all(acceptedFiles.map(processFile));
-            onAdd(processed);
-        } catch (err) {
-            setError(err.message || 'Failed to process files.');
-        } finally {
-            setIsProcessing(false);
-        }
-    }, [files.length, onAdd]);
-
     const { getRootProps, getInputProps, isDragActive } = useDropzone({
-        onDrop,
-        accept: { 'application/pdf': ['.pdf'] },
-        maxSize: MAX_FILE_BYTES,
-        maxFiles: MAX_FILES
+        onDrop, accept: { 'application/pdf': ['.pdf'] },
+        maxSize: PDF_LIMITS.fileBytes, maxFiles: PDF_LIMITS.files, disabled: isProcessing,
     });
 
     return (
         <div className="w-full">
-            <div
-                {...getRootProps()}
-                className={`border-2 border-dashed rounded-xl p-6 text-center transition-colors cursor-pointer
-          ${isDragActive ? 'border-medical-500 bg-medical-50' : 'border-slate-300 hover:border-medical-400 bg-slate-50 dark:bg-slate-800 dark:border-slate-600'}
-        `}
-            >
-                <input {...getInputProps()} />
-                <div className="flex flex-col items-center justify-center gap-2 text-slate-500 dark:text-slate-400">
-                    {isProcessing ? (
-                        <Loader2 className="w-8 h-8 animate-spin text-medical-500" />
-                    ) : (
-                        <UploadCloud className="w-8 h-8" />
-                    )}
-                    <p className="text-sm font-medium">
-                        {isDragActive ? "Drop files here..." : "Click or drag to upload medical reports"}
-                    </p>
-                    <p className="text-xs text-slate-400">PDF only, up to 5 files of 5 MB each. Files are read in your browser.</p>
+            <div {...getRootProps()} className={`rounded-xl border-2 border-dashed p-6 text-center transition-colors ${isProcessing ? 'cursor-wait' : 'cursor-pointer'} ${isDragActive ? 'border-medical-500 bg-medical-50' : 'border-slate-300 bg-slate-50 hover:border-medical-400 dark:border-slate-600 dark:bg-slate-800'}`}>
+                <input {...getInputProps({ 'aria-label': 'Upload PDF reports' })} />
+                <div className="flex flex-col items-center gap-2 text-slate-500 dark:text-slate-400">
+                    {isProcessing ? <Loader2 className="h-8 w-8 animate-spin" /> : <UploadCloud className="h-8 w-8" />}
+                    <p className="text-sm font-medium">{isProcessing ? 'Reading your reports...' : isDragActive ? 'Drop files here...' : 'Click or drag to upload medical reports'}</p>
+                    <p className="text-xs">PDF only, up to 5 files of 5 MB each. Files are read on your device.</p>
                 </div>
             </div>
-
-            {error && (
-                <div className="mt-2 flex items-center gap-2 text-red-500 text-sm">
-                    <AlertCircle className="w-4 h-4" /> {error}
-                </div>
+            <label className="mt-3 flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+                <input type="checkbox" checked={enableOcr} disabled={isProcessing} onChange={(event) => setEnableOcr(event.target.checked)} />
+                Use English OCR for scanned pages on this device
+            </label>
+            {progress && (
+                <p role="status" aria-live="polite" className="mt-3 text-sm text-medical-700 dark:text-medical-300">
+                    {progress.name}: {progress.stage === 'ocr' ? 'Reading scanned text' : 'Reading PDF text'}
+                    {progress.page ? ` — page ${progress.page} of ${progress.totalPages}` : ''}
+                    {progress.stage === 'ocr' && progress.status === 'recognizing text' ? ` (${Math.round((progress.progress || 0) * 100)}%)` : ''}
+                </p>
             )}
-
+            {error && <div role="alert" className="mt-3 flex items-start gap-2 text-sm text-red-600"><AlertCircle className="h-5 w-5 shrink-0" /><p>{error}</p></div>}
             {files.length > 0 && (
-                <div className="mt-4 space-y-2">
-                    {files.map((file, idx) => (
-                        <div key={idx} className="flex items-center justify-between p-2 bg-white dark:bg-slate-700 rounded-lg border border-slate-200 dark:border-slate-600 shadow-sm">
-                            <div className="flex items-center gap-2 overflow-hidden">
-                                <FileText className="w-4 h-4 text-medical-500 shrink-0" />
-                                <span className="text-sm truncate dark:text-slate-200">{file.name}</span>
-                                <span className="text-xs text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded uppercase">
-                                    {file.type}
-                                </span>
+                <ul className="mt-4 space-y-2" aria-label="Selected reports">
+                    {files.map((file) => (
+                        <li key={file.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-600 dark:bg-slate-700">
+                            <div className="min-w-0">
+                                <span className="flex items-center gap-2 text-sm dark:text-slate-200"><FileText className="h-4 w-4 shrink-0 text-medical-500" /><span className="truncate">{file.name}</span></span>
+                                {file.extraction && <p className="mt-1 text-xs text-slate-500 dark:text-slate-300">Processed {file.extraction.pagesRead} of {file.extraction.totalPages} pages · {file.content.length.toLocaleString()} text characters retained</p>}
                             </div>
-                            <button
-                                type="button"
-                                aria-label={`Remove ${file.name}`}
-                                onClick={() => onRemove(idx)}
-                                className="p-1 hover:bg-slate-100 dark:hover:bg-slate-600 rounded text-slate-400 dark:text-slate-300 transition-colors"
-                            >
-                                <X className="w-4 h-4" />
-                            </button>
-                        </div>
+                            <button type="button" disabled={isProcessing} aria-label={`Remove ${file.name}`} onClick={() => onRemove(file.id)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-red-500 disabled:opacity-40 dark:hover:bg-slate-600"><X className="h-4 w-4" /></button>
+                        </li>
                     ))}
-                </div>
+                </ul>
             )}
         </div>
     );

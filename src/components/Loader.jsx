@@ -1,14 +1,14 @@
 import React from 'react';
-import { motion } from 'framer-motion';
+import { motion as Motion } from 'framer-motion';
 
 export function Loader() {
     return (
         <div className="flex flex-col items-center justify-center p-12 text-center">
             <div className="relative w-24 h-24 mb-8">
-                <motion.div
+                <Motion.div
                     className="absolute inset-0 border-4 border-medical-200 rounded-full"
                 />
-                <motion.div
+                <Motion.div
                     className="absolute inset-0 border-4 border-medical-600 rounded-full border-t-transparent"
                     animate={{ rotate: 360 }}
                     transition={{ duration: 1.5, repeat: Infinity, ease: "linear" }}
