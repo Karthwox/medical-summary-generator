@@ -1,14 +1,18 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { InputForm } from './components/InputForm';
 import { SummaryReport } from './components/SummaryReport';
 import { Loader } from './components/Loader';
 import { ThemeToggle } from './components/ThemeToggle';
 import { generateSummary } from './services/ai';
+import { createDraft } from './services/draft';
 
 function App() {
   const [view, setView] = useState('input'); // input, loading, report
   const [reportData, setReportData] = useState(null);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [formData, setFormData] = useState(createDraft);
+  const [errorMessage, setErrorMessage] = useState('');
+  const requestPending = useRef(false);
 
   // Initialize theme on mount to prevent flash
   React.useEffect(() => {
@@ -21,6 +25,9 @@ function App() {
   }, []);
 
   const handleCustomSubmit = async (data) => {
+    if (requestPending.current) return;
+    requestPending.current = true;
+    setErrorMessage('');
     setIsGenerating(true);
     setView('loading');
 
@@ -30,10 +37,10 @@ function App() {
       setReportData(result);
       setView('report');
     } catch (error) {
-      console.error(error);
-      alert(`Failed to generate summary: ${error.message}\n\nPlease check your API key and try again.`);
+      setErrorMessage(error instanceof Error ? error.message : 'Could not generate the summary. Please try again.');
       setView('input');
     } finally {
+      requestPending.current = false;
       setIsGenerating(false);
     }
   };
@@ -57,7 +64,16 @@ function App() {
         </div>
 
         {view === 'input' && (
-          <InputForm onSubmit={handleCustomSubmit} isGenerating={isGenerating} />
+          <>
+            {errorMessage && (
+              <div role="alert" className="mx-auto mb-6 max-w-3xl rounded-lg border border-red-300 bg-red-50 p-4 text-red-900">
+                <p className="font-semibold">Could not generate your summary</p>
+                <p>{errorMessage}</p>
+                <p className="mt-2 text-sm">Your entries and uploaded reports are still here. Correct the problem and try again.</p>
+              </div>
+            )}
+            <InputForm formData={formData} setFormData={setFormData} onSubmit={handleCustomSubmit} isGenerating={isGenerating} />
+          </>
         )}
 
         {view === 'loading' && (

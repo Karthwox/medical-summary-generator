@@ -2,11 +2,12 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 // Content Security Policy for the production build: scripts only from this
-// site, and network calls only to the Groq API. (Dev mode needs inline
+// site, with WebAssembly compilation enabled for local OCR, and network calls
+// only to this site and the Groq API. (Dev mode needs inline
 // scripts for hot reload, so the policy is added at build time only.)
 const CSP = [
   "default-src 'self'",
-  "script-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",

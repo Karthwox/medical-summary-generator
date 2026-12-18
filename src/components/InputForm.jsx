@@ -1,23 +1,22 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
 import { TextArea } from './ui/TextArea';
 import { FileUpload } from './FileUpload';
-import { Plus, Trash2, FileText, Activity, Pill, Beaker, AlertCircle, Sparkles, UploadCloud } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { InputCoverageNotice } from './InputCoverageNotice';
+import { buildRequestContext } from '../services/requestContext';
+import { FileText, Activity, Pill, Beaker, AlertCircle, Sparkles, UploadCloud } from 'lucide-react';
+import { motion as Motion } from 'framer-motion';
 
-export function InputForm({ onSubmit, isGenerating }) {
-    const [formData, setFormData] = useState({
-        patientName: '',
-        age: '',
-        gender: 'Male',
-        symptoms: '',
-        medications: '',
-        labResults: '',
-        history: '',
-        apiKey: '', // Typed by the user for this session; never stored or bundled
-        attachments: [] // New field for files
-    });
+export function InputForm({ formData, setFormData, onSubmit, isGenerating }) {
+    const [isReadingFiles, setIsReadingFiles] = useState(false);
+    const readingFiles = useRef(false);
+    const { notices } = buildRequestContext(formData);
+
+    const handleProcessingChange = (processing) => {
+        readingFiles.current = processing;
+        setIsReadingFiles(processing);
+    };
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -31,22 +30,18 @@ export function InputForm({ onSubmit, isGenerating }) {
         }));
     };
 
-    const handleFileRemoved = (index) => {
+    const handleFileRemoved = (id) => {
         setFormData(prev => ({
             ...prev,
-            attachments: prev.attachments.filter((_, i) => i !== index)
+            attachments: prev.attachments.filter((file) => file.id !== id)
         }));
     };
 
     const handleSubmit = (e) => {
         e.preventDefault();
+        if (readingFiles.current || isGenerating) return;
         onSubmit(formData);
     };
-
-    // Combine extracted text from PDFs into the history field automatically
-    // Effect to append text when attachments change?
-    // Better approach: Let AI service handle it, or append on upload.
-    // Let's keep it simple: We pass attachments to AI service.
 
     const containerVariants = {
         hidden: { opacity: 0, y: 20 },
@@ -59,7 +54,7 @@ export function InputForm({ onSubmit, isGenerating }) {
     };
 
     return (
-        <motion.form
+        <Motion.form
             onSubmit={handleSubmit}
             className="max-w-3xl mx-auto space-y-6"
             initial="hidden"
@@ -67,21 +62,21 @@ export function InputForm({ onSubmit, isGenerating }) {
             variants={containerVariants}
         >
             <div className="text-center mb-8">
-                <motion.div
+                <Motion.div
                     className="inline-flex items-center justify-center p-3 bg-medical-50 text-medical-600 rounded-full mb-4 shadow-sm dark:bg-medical-900/30 dark:text-medical-400"
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
                     transition={{ type: "spring", stiffness: 200, damping: 15 }}
                 >
                     <Sparkles className="w-6 h-6" />
-                </motion.div>
+                </Motion.div>
                 <h2 className="text-3xl font-bold text-slate-900 dark:text-white mb-2">Create Medical Summary</h2>
                 <p className="text-slate-500 dark:text-slate-400">
                     Enter patient details or upload reports. Our AI will generate a professional summary.
                 </p>
             </div>
 
-            <motion.div variants={itemVariants} className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
+            <Motion.div variants={itemVariants} className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
                 <div className="flex items-center gap-2 mb-4 text-medical-900 dark:text-medical-100 font-medium border-b border-slate-100 dark:border-slate-700 pb-2">
                     <FileText className="w-5 h-5 text-medical-500" />
                     <h3>Patient Demographics</h3>
@@ -123,17 +118,17 @@ export function InputForm({ onSubmit, isGenerating }) {
                         </select>
                     </div>
                 </div>
-            </motion.div>
+            </Motion.div>
 
-            <motion.div variants={itemVariants} className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
+            <Motion.div variants={itemVariants} className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
                 <div className="flex items-center gap-2 mb-4 text-medical-900 dark:text-medical-100 font-medium border-b border-slate-100 dark:border-slate-700 pb-2">
                     <UploadCloud className="w-5 h-5 text-medical-500" />
-                    <h3>Upload Reports (PDF/Image)</h3>
+                    <h3>Upload Reports (PDF)</h3>
                 </div>
-                <FileUpload files={formData.attachments} onAdd={handleFilesAdded} onRemove={handleFileRemoved} />
-            </motion.div>
+                <FileUpload files={formData.attachments} onAdd={handleFilesAdded} onRemove={handleFileRemoved} onProcessingChange={handleProcessingChange} />
+            </Motion.div>
 
-            <motion.div variants={itemVariants} className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
+            <Motion.div variants={itemVariants} className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
                 <div className="flex items-center gap-2 mb-4 text-medical-900 dark:text-medical-100 font-medium border-b border-slate-100 dark:border-slate-700 pb-2">
                     <Activity className="w-5 h-5 text-medical-500" />
                     <h3>Presenting Symptoms & History</h3>
@@ -148,9 +143,9 @@ export function InputForm({ onSubmit, isGenerating }) {
                     className="min-h-[120px] dark:bg-slate-700 dark:border-slate-600 dark:text-white dark:placeholder-slate-400"
                     required
                 />
-            </motion.div>
+            </Motion.div>
 
-            <motion.div variants={itemVariants} className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
+            <Motion.div variants={itemVariants} className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
                 <div className="flex items-center gap-2 mb-4 text-medical-900 dark:text-medical-100 font-medium border-b border-slate-100 dark:border-slate-700 pb-2">
                     <Pill className="w-5 h-5 text-medical-500" />
                     <h3>Medications Prescribed</h3>
@@ -165,9 +160,9 @@ export function InputForm({ onSubmit, isGenerating }) {
                     className="min-h-[100px] dark:bg-slate-700 dark:border-slate-600 dark:text-white dark:placeholder-slate-400"
                     required
                 />
-            </motion.div>
+            </Motion.div>
 
-            <motion.div variants={itemVariants} className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
+            <Motion.div variants={itemVariants} className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
                 <div className="flex items-center gap-2 mb-4 text-medical-900 dark:text-medical-100 font-medium border-b border-slate-100 dark:border-slate-700 pb-2">
                     <Beaker className="w-5 h-5 text-medical-500" />
                     <h3>Lab Investigations (Optional)</h3>
@@ -181,15 +176,15 @@ export function InputForm({ onSubmit, isGenerating }) {
                     placeholder="Haemoglobin: 9.8 g/dL&#10;Ferritin: 8 ng/mL&#10;MCV: 72 fL"
                     className="min-h-[80px] dark:bg-slate-700 dark:border-slate-600 dark:text-white dark:placeholder-slate-400"
                 />
-            </motion.div>
+            </Motion.div>
 
-            <motion.div variants={itemVariants} className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
+            <Motion.div variants={itemVariants} className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
                 <div className="flex items-center gap-2 mb-4 text-medical-900 dark:text-medical-100 font-medium border-b border-slate-100 dark:border-slate-700 pb-2">
                     <AlertCircle className="w-5 h-5 text-medical-500" />
                     <h3>Additional Notes / API Key</h3>
                 </div>
                 <Input
-                    label='Groq API key (used only for this request, never saved). Type "mock" for a demo.'
+                    label='Groq API key (kept in memory for this visit). Type "mock" for a demo.'
                     name="apiKey"
                     value={formData.apiKey}
                     onChange={handleChange}
@@ -199,14 +194,16 @@ export function InputForm({ onSubmit, isGenerating }) {
                     maxLength={200}
                     className="dark:bg-slate-700 dark:border-slate-600 dark:text-white dark:placeholder-slate-400"
                 />
-            </motion.div>
+            </Motion.div>
 
-            <motion.div variants={itemVariants} className="flex justify-center pt-4">
+            <InputCoverageNotice notices={notices} />
+
+            <Motion.div variants={itemVariants} className="flex justify-center pt-4">
                 <Button
                     type="submit"
                     size="lg"
                     className="w-full md:w-auto min-w-[200px]"
-                    disabled={isGenerating}
+                    disabled={isGenerating || isReadingFiles}
                 >
                     {isGenerating ? (
                         <span className="flex items-center gap-2">
@@ -216,11 +213,11 @@ export function InputForm({ onSubmit, isGenerating }) {
                     ) : (
                         <span className="flex items-center gap-2">
                             <Sparkles className="w-4 h-4" />
-                            Generate Report
+                            {isReadingFiles ? 'Reading Reports...' : 'Generate Report'}
                         </span>
                     )}
                 </Button>
-            </motion.div>
-        </motion.form>
+            </Motion.div>
+        </Motion.form>
     );
 }

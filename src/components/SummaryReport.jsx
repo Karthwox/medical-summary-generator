@@ -1,9 +1,10 @@
 import React, { useRef } from 'react';
-import { motion } from 'framer-motion';
+import { motion as Motion } from 'framer-motion';
 import { Share2, Download, Printer, CheckCircle, AlertTriangle, AlertCircle, Calendar } from 'lucide-react';
 import { Button } from './ui/Button';
 import html2pdf from 'html2pdf.js';
 import DOMPurify from 'dompurify';
+import { InputCoverageNotice } from './InputCoverageNotice';
 
 // The AI's HTML is untrusted (uploaded documents can try to inject markup),
 // so only basic formatting tags survive, with no attributes at all.
@@ -43,7 +44,7 @@ export function SummaryReport({ data, onReset }) {
     };
 
     return (
-        <motion.div
+        <Motion.div
             className="space-y-6"
             initial="hidden"
             animate="visible"
@@ -74,6 +75,8 @@ export function SummaryReport({ data, onReset }) {
                     </div>
                     <p className="text-xl text-slate-600 font-medium">Your records, explained in plain language</p>
                 </header>
+
+                <InputCoverageNotice notices={data.inputNotices} />
 
                 {/* Patient Info Block */}
                 <div className="bg-medical-50 rounded-lg p-6 mb-8 grid grid-cols-2 lg:grid-cols-4 gap-6">
@@ -175,6 +178,6 @@ export function SummaryReport({ data, onReset }) {
                     This summary explains your records in plain language. It is not medical advice and does not replace your doctor.
                 </footer>
             </div>
-        </motion.div>
+        </Motion.div>
     );
 }
